@@ -6,6 +6,9 @@ import { uploadImageToStorage, subcategorySort } from '../../utils/helpers';
 import { useCategories } from '../../hooks/useCategories';
 import CollapsibleSection from '../common/CollapsibleSection';
 
+// "Sayfa 1.JPG" ile "sayfa 1.jpg" aynı dosya sayılır.
+const normalizeName = (name) => (name || '').normalize('NFC').trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
+
 const AdminCatalogueManager = ({ appId, setNotification }) => {
     const { categories: CATEGORIES, subcategories: SUBCATEGORIES } = useCategories();
     const [images, setImages] = useState([]);
@@ -75,6 +78,14 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
         }
     };
 
+    // Aynı kodda aynı isimli sayfa ikinci kez yüklenmesin.
+    const isDuplicate = (file) => !!file && images.some(img =>
+        (img.category || '') === selectedCategory
+        && (img.subcategory || '').toUpperCase() === selectedSubCategory.toUpperCase()
+        && normalizeName(img.fileName) === normalizeName(file.name));
+    const duplicate = isDuplicate(selectedFile);
+    const duplicateMessage = (file) => `"${file.name}" zaten ${selectedSubCategory} kodunda yüklü.`;
+
     const handleFileSelect = (file) => {
         if (!file) return;
         if(file.size > 15 * 1024 * 1024) {
@@ -83,10 +94,12 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
         }
         setSelectedFile(file);
         setPreviewUrl(URL.createObjectURL(file));
+        if (isDuplicate(file)) setNotification({ type: 'error', message: duplicateMessage(file) });
     };
 
     const executeUpload = async () => {
         if (!selectedFile) return;
+        if (duplicate) { setNotification({ type: 'error', message: duplicateMessage(selectedFile) }); return; }
         setUploading(true);
         try {
             // Katalog fotoğrafları da artık Firebase Storage'a yükleniyor (base64 yerine);
@@ -180,7 +193,7 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
                         onDrop={handleDrop}
                         onClick={() => !selectedFile && document.getElementById('catalogue-upload-input').click()}
                     >
-                        <input id="catalogue-upload-input" type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e.target.files[0])} />
+                        <input id="catalogue-upload-input" type="file" accept="image/*" className="hidden" onChange={(e) => { handleFileSelect(e.target.files[0]); e.target.value = ''; /* aynı dosya tekrar seçilebilsin */ }} />
 
                         {selectedFile && previewUrl ? (
                             <div className="relative w-full h-full p-2 flex flex-col items-center justify-center">
@@ -199,10 +212,16 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
                         )}
                     </div>
 
+                    {duplicate && !uploading && (
+                        <div role="alert" className="rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+                            <strong className="font-bold">{duplicateMessage(selectedFile)}</strong> Başka bir sayfaysa dosyanın adını değiştir ya da doğru alt kategoriyi seç.
+                        </div>
+                    )}
+
                     {selectedFile && (
                         <button
                             onClick={executeUpload}
-                            disabled={uploading}
+                            disabled={uploading || duplicate}
                             className="btn-primary w-full !py-4 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {uploading ? <Loader2 size={20} className="animate-spin"/> : <Check size={20}/>}
