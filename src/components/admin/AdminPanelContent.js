@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useEffect, useRef, Suspense, lazy } from 'react';
 import { doc, updateDoc, collection, addDoc, serverTimestamp, query, where, onSnapshot } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { LogOut, LayoutDashboard, Box, ClipboardList, Image as ImageIcon, Sparkles, MessageSquare, Settings, Store, Loader2, CheckSquare, X, Trash } from 'lucide-react';
+import { LogOut, LayoutDashboard, Box, ClipboardList, Image as ImageIcon, Sparkles, MessageSquare, Settings, Store, Loader2, CheckSquare, X, Trash, BookOpen } from 'lucide-react';
 import { db, auth } from '../../config/firebase';
 import { DEFAULT_LOGO_URL } from '../../utils/constants';
 import { uploadImageToStorage } from '../../utils/helpers';
@@ -13,9 +13,9 @@ import AdminProductManager from './AdminProductManager';
 import AdminOrderManager from './AdminOrderManager';
 import AdminCatalogueManager from './AdminCatalogueManager';
 import AdminSettings from './AdminSettings';
+import EmbeddedTool from '../studio/EmbeddedTool';
 
-// AI Stüdyo ve Mesajlaşma en ağır modüller — yalnızca ilgili sekmeye tıklandığında yükleniyor.
-const AIStudio = lazy(() => import('../studio/AIStudio'));
+// Mesajlaşma ağır bir modül — yalnızca sekmesine tıklandığında yükleniyor.
 const MessagingModule = lazy(() => import('../messaging/MessagingModule'));
 
 const TabLoading = () => (
@@ -30,9 +30,18 @@ const NAV_ITEMS = [
     { key: 'orders', label: 'Siparişler', icon: ClipboardList },
     { key: 'catalogue', label: 'Katalog', icon: ImageIcon },
     { key: 'social', label: 'Stüdyo', icon: Sparkles },
+    { key: 'layout', label: 'Katalog Dizimi', icon: BookOpen },
     { key: 'messages', label: 'Mesajlar', icon: MessageSquare },
     { key: 'settings', label: 'Ayarlar', icon: Settings },
 ];
+
+// public/araclar altındaki bağımsız uygulamalar. Güncellemek için yalnızca
+// ilgili HTML dosyasını yenisiyle değiştirmek yeterli.
+const TOOLS = [
+    { key: 'social', title: 'Sahra Rötuş', src: '/araclar/sahra-rotus.html' },
+    { key: 'layout', title: 'Sahra Katalog', src: '/araclar/sahra-katalog.html' },
+];
+const isToolTab = (key) => TOOLS.some(t => t.key === key);
 
 const AdminPanelContent = ({ user, currentUserProfile, appId, products, orders, onClose, handleDeleteProduct, handleDeleteMultipleProducts, handleUpdateStatus, setNotification, onCreateNewOrder, onViewOrder, handleDeleteOrder, logoUrl }) => {
     const getAdminParams = () => {
@@ -42,6 +51,18 @@ const AdminPanelContent = ({ user, currentUserProfile, appId, products, orders, 
         } catch (e) { return { tab: "dashboard" }; }
     };
     const [activeTab, setActiveTab] = useState(getAdminParams().tab);
+
+    // Bir araç ilk açıldığında yüklenir ve panel kapanana kadar açık kalır:
+    // başka sekmeye geçince süren rötuş işi ya da açık katalog kaybolmaz.
+    const [openedTools, setOpenedTools] = useState(() => new Set());
+    const studioRef = useRef(null);
+    useEffect(() => {
+        if (isToolTab(activeTab)) setOpenedTools(prev => (prev.has(activeTab) ? prev : new Set(prev).add(activeTab)));
+    }, [activeTab]);
+
+    // Ücretli rötuş sürerken panelden çıkılırsa iş yarıda kalır; önce sor.
+    const confirmLeave = () => !studioRef.current?.isBusy()
+        || window.confirm('Stüdyoda rötuş devam ediyor. Şimdi çıkarsan yarıda kalır. Yine de çıkılsın mı?');
 
     const [dashboardDate, setDashboardDate] = useState(new Date());
     const [dragActive, setDragActive] = useState(false);
@@ -160,7 +181,9 @@ const AdminPanelContent = ({ user, currentUserProfile, appId, products, orders, 
         return () => unsub();
     }, [user, appId, logoUrl]);
 
+    const handleClose = () => { if (confirmLeave()) onClose(); };
     const handleLogout = async () => {
+        if (!confirmLeave()) return;
         if (currentUserProfile && currentUserProfile.uid) {
             try {
                 await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'app_users', currentUserProfile.uid), {
@@ -219,17 +242,20 @@ const AdminPanelContent = ({ user, currentUserProfile, appId, products, orders, 
                     ))}
                 </nav>
                 <div className="p-4 border-t border-stone-100 dark:border-ink-800 space-y-2 hidden md:block">
-                    <button onClick={onClose} className="btn-secondary w-full !py-2.5"><Store size={15}/> Mağazaya Dön</button>
+                    <button onClick={handleClose} className="btn-secondary w-full !py-2.5"><Store size={15}/> Mağazaya Dön</button>
                     <button onClick={handleLogout} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 text-red-600 dark:text-red-400 rounded-xl text-xs font-bold transition-colors"><LogOut size={14}/> Çıkış Yap</button>
                 </div>
 
                  <div className="p-4 border-t border-stone-100 dark:border-ink-800 flex gap-2 md:hidden">
-                    <button onClick={onClose} className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-stone-100 dark:bg-ink-800 hover:bg-stone-200 dark:hover:bg-ink-700 rounded-lg text-xs font-bold text-ink-700 dark:text-ink-200">Mağaza</button>
+                    <button onClick={handleClose} className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-stone-100 dark:bg-ink-800 hover:bg-stone-200 dark:hover:bg-ink-700 rounded-lg text-xs font-bold text-ink-700 dark:text-ink-200">Mağaza</button>
                     <button onClick={handleLogout} className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 text-red-600 dark:text-red-400 rounded-lg text-xs font-bold"><LogOut size={14}/></button>
                 </div>
             </div>
 
-            <div className="flex-1 flex flex-col overflow-hidden">
+            <div className="flex-1 flex flex-col overflow-hidden relative min-h-0">
+                {TOOLS.filter(t => openedTools.has(t.key)).map(({ key, title, src }) => (
+                    <EmbeddedTool key={key} ref={key === 'social' ? studioRef : null} title={title} src={src} active={activeTab === key} />
+                ))}
                 {activeTab === 'products' && (
                     <div className="p-4 md:p-8 pb-0 flex-shrink-0">
                         <ConfirmationModal
@@ -266,12 +292,11 @@ const AdminPanelContent = ({ user, currentUserProfile, appId, products, orders, 
                         </div>
                     </div>
                 )}
-                <div className="flex-1 overflow-y-auto p-4 md:p-8 relative custom-scrollbar" ref={scrollContainerRef}>
+                <div className={`flex-1 overflow-y-auto p-4 md:p-8 relative custom-scrollbar ${isToolTab(activeTab) ? 'hidden' : ''}`} ref={scrollContainerRef}>
                     {activeTab === 'dashboard' && <AdminDashboard products={products} orders={orders} dashboardDate={dashboardDate} setDashboardDate={setDashboardDate} onViewOrder={onViewOrder} />}
                     {activeTab === 'products' && <AdminProductManager products={products} editingId={editingId} startEditing={startEditing} cancelEditing={cancelEditing} handleDeleteProduct={handleDeleteProduct} handleAddProduct={handleAddProduct} newProduct={newProduct} setNewProduct={setNewProduct} dragActive={dragActive} handleDrag={handleDrag} handleDrop={handleDrop} isLoading={isLoading} logoUrl={logoUrl} selectionMode={selectionMode} selectedIds={selectedIds} onToggleSelect={toggleSelect} />}
                     {activeTab === 'orders' && <AdminOrderManager orders={orders} onCreateNewOrder={onCreateNewOrder} onViewOrder={onViewOrder} handleUpdateStatus={handleUpdateStatus} handleDeleteOrder={handleDeleteOrder} />}
                     {activeTab === 'catalogue' && <AdminCatalogueManager appId={appId} setNotification={setNotification} />}
-                    {activeTab === 'social' && <div className="h-full pb-10"><h2 className="text-2xl font-bold text-ink-900 dark:text-ink-100 mb-4">Stüdyo</h2><Suspense fallback={<TabLoading />}><AIStudio setNotification={setNotification} /></Suspense></div>}
                     {activeTab === 'messages' && <div className="h-full pb-10"><h2 className="text-2xl font-bold text-ink-900 dark:text-ink-100 mb-4">Mesajlar</h2><Suspense fallback={<TabLoading />}><MessagingModule appId={appId} currentUserProfile={currentUserProfile} /></Suspense></div>}
                     {activeTab === 'settings' && <AdminSettings setNotification={setNotification} currentUid={user.uid} />}
                 </div>

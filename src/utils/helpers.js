@@ -123,73 +123,6 @@ export const uploadImageToStorage = async (file, folder = 'uploads') => {
     return { url, path };
 };
 
-// AI Stüdyo'da yüklenen (dekupe edilmiş, arka planı şeffaf) ürün fotoğrafının
-// rengini/tonunu otomatik düzeltir: parlaklık-kontrastı normalize eder ve
-// hafif canlılık ekler. Kanal başına DEĞİL, tüm kanallara EŞİT uygulanır —
-// bu yüzden altının/ürünün doğal rengi (ör. sarı altın) bozulmaz, sadece
-// donuk/soluk görünüm düzelir. Şeffaf pikseller hesaba katılmaz.
-export const autoColorCorrectDataUrl = (srcUrl) => new Promise((resolve, reject) => {
-    const img = new window.Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-        try {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0);
-
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const d = imageData.data;
-
-            // Parlaklık histogramı (sadece görünür pikseller)
-            const hist = new Uint32Array(256);
-            let opaqueCount = 0;
-            for (let i = 0; i < d.length; i += 4) {
-                if (d[i + 3] < 20) continue;
-                const luminance = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
-                hist[luminance]++;
-                opaqueCount++;
-            }
-
-            if (opaqueCount === 0) { resolve(srcUrl); return; }
-
-            // %0.5 alt/üst kırpma ile germe aralığını bul (aşırı uçlara duyarlı olmasın)
-            const clip = opaqueCount * 0.005;
-            let lo = 0, hi = 255, acc = 0;
-            for (let i = 0; i < 256; i++) { acc += hist[i]; if (acc > clip) { lo = i; break; } }
-            acc = 0;
-            for (let i = 255; i >= 0; i--) { acc += hist[i]; if (acc > clip) { hi = i; break; } }
-            if (hi <= lo) { lo = 0; hi = 255; }
-            const range = hi - lo || 1;
-
-            const SATURATION_BOOST = 1.12; // hafif canlılık
-
-            for (let i = 0; i < d.length; i += 4) {
-                if (d[i + 3] < 5) continue; // tamamen şeffafı atla
-                let r = ((d[i] - lo) / range) * 255;
-                let g = ((d[i + 1] - lo) / range) * 255;
-                let b = ((d[i + 2] - lo) / range) * 255;
-                r = Math.max(0, Math.min(255, r));
-                g = Math.max(0, Math.min(255, g));
-                b = Math.max(0, Math.min(255, b));
-
-                const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-                d[i] = Math.max(0, Math.min(255, gray + (r - gray) * SATURATION_BOOST));
-                d[i + 1] = Math.max(0, Math.min(255, gray + (g - gray) * SATURATION_BOOST));
-                d[i + 2] = Math.max(0, Math.min(255, gray + (b - gray) * SATURATION_BOOST));
-            }
-
-            ctx.putImageData(imageData, 0, 0);
-            resolve(canvas.toDataURL('image/png', 1.0));
-        } catch (err) {
-            reject(err);
-        }
-    };
-    img.onerror = () => reject(new Error('Görsel yüklenemedi (renk ayarı).'));
-    img.src = srcUrl;
-});
-
 export const handleDownload = async (url, filename) => {
     try {
          const response = await fetch(url);
@@ -206,4 +139,4 @@ export const handleDownload = async (url, filename) => {
         console.error("İndirme hatası:", error);
         window.open(url, '_blank');
     }
-};
+};
