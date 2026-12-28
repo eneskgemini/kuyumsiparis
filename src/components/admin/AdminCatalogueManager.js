@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, query, orderBy, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
-import { Upload, X, Trash, Loader2, Check, Image as ImageIcon } from 'lucide-react';
+import { Upload, X, Trash, Loader2, Check, Plus, Image as ImageIcon } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { uploadImageToStorage, subcategorySort } from '../../utils/helpers';
 import { useCategories } from '../../hooks/useCategories';
@@ -27,6 +27,11 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
 
     const groupedImages = useMemo(() => {
         const grouped = {};
+        // Ayarlar'da eklenen ama henüz sayfası olmayan kodlar da listede görünsün.
+        CATEGORIES.filter(c => c !== 'Anasayfa').forEach(cat => {
+            grouped[cat] = {};
+            (SUBCATEGORIES[cat] || []).forEach(sub => { grouped[cat][sub] = []; });
+        });
         images.forEach(img => {
             let cat = img.category || 'Diğer';
             if (!CATEGORIES.includes(cat)) cat = 'Diğer';
@@ -42,6 +47,14 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
         });
         return grouped;
     }, [images, CATEGORIES, SUBCATEGORIES]);
+
+    // Boş bir koddan "sayfa ekle" denince formda o kod seçilir ve forma çıkılır.
+    const formRef = useRef(null);
+    const startAddingTo = (category, subcategory) => {
+        setSelectedCategory(category);
+        setSelectedSubCategory(subcategory);
+        if (formRef.current) formRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
 
     const handleDrag = (e) => {
         e.preventDefault();
@@ -120,7 +133,7 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
                 <ImageIcon className="text-gold-500"/> Katalog Yönetimi (HD)
             </h2>
 
-            <div className={`card p-6 ${selectedFile ? 'border-blue-200 ring-2 ring-blue-100' : ''}`}>
+            <div ref={formRef} className={`card p-6 ${selectedFile ? 'border-blue-200 ring-2 ring-blue-100' : ''}`}>
                 <h3 className="text-sm font-bold text-ink-700 dark:text-ink-200 mb-4 flex items-center gap-2">
                     <Upload size={16}/> Yeni Fotoğraf Yükle
                 </h3>
@@ -227,7 +240,13 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
                                     count={items.length}
                                     level={1}
                                 >
-                                    <div className="p-2 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                                    {items.length === 0 && (
+                                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm text-ink-500 dark:text-ink-400">
+                                            <span>Bu kodda henüz katalog sayfası yok.</span>
+                                            <button type="button" onClick={() => startAddingTo(category, subcategory)} className="btn-secondary !py-1.5 !px-3 text-xs"><Plus size={13}/> {subcategory} koduna sayfa ekle</button>
+                                        </div>
+                                    )}
+                                    <div className={`p-2 grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 ${items.length === 0 ? 'hidden' : ''}`}>
                                         {items.map(img => (
                                             <div key={img.id} className="group relative bg-stone-50 dark:bg-ink-800 rounded-xl border border-stone-200 dark:border-ink-700 p-2 hover:shadow-lift transition-all">
                                                 <div className="aspect-[9/16] bg-white dark:bg-ink-900 rounded-lg overflow-hidden mb-2 relative">

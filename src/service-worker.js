@@ -19,6 +19,36 @@ import { StaleWhileRevalidate } from 'workbox-strategies';
 
 clientsClaim();
 
+// Tek seferlik geçiş: ilk sürümlerde yeni güncelleme, sitenin bütün sekmeleri
+// kapanana kadar beklemede kalıyordu. O sürümlerden gelen cihazlarda beklemeden
+// devreye gir ve açık sayfaları yenile. İşaret konduktan sonra bir daha çalışmaz;
+// sonraki güncellemeler sayfa açılışında geçer (serviceWorkerRegistration.js),
+// böylece kimsenin yarım kalan işi ortasında sayfa yenilenmez.
+const MIGRATION_MARK = 'sahra-otomatik-guncelleme-v1';
+let migrating = false;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    if (await caches.has(MIGRATION_MARK)) return;
+    migrating = !!self.registration.active;
+    if (migrating) await self.skipWaiting();
+    else await caches.open(MIGRATION_MARK);
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    if (!migrating) return;
+    await caches.open(MIGRATION_MARK);
+    await self.clients.claim();
+    const pages = await self.clients.matchAll({ type: 'window' });
+    // Beklenmiyor: sayfa yenilenmesi bu olayın bitmesini bekler, kilitlenirdi.
+    pages
+      .filter((page) => page.frameType === 'top-level')
+      .forEach((page) => page.navigate(page.url).catch(() => {}));
+  })());
+});
+
 // Build sırasında oluşan tüm varlıkları önbelleğe al. Bu değişken
 // (self.__WB_MANIFEST) build aracı tarafından otomatik doldurulur.
 precacheAndRoute(self.__WB_MANIFEST);

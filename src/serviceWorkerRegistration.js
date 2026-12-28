@@ -43,12 +43,15 @@ function registerValidSW(swUrl, config) {
     .then((registration) => {
       // Önceki ziyarette indirilen yeni sürüm bekliyorsa sayfa açılırken hemen ona
       // geç. Aksi halde bütün sekmeler kapanana kadar eski sürüm görünmeye devam eder.
-      if (registration.waiting && navigator.serviceWorker.controller) {
-        navigator.serviceWorker.addEventListener(
-          'controllerchange',
-          () => window.location.reload(),
-          { once: true }
-        );
+      if (registration.waiting) {
+        // Ctrl+F5 ile açıldıysa sayfa zaten yeni sürümdür, yenilemeye gerek yok.
+        if (navigator.serviceWorker.controller) {
+          navigator.serviceWorker.addEventListener(
+            'controllerchange',
+            () => window.location.reload(),
+            { once: true }
+          );
+        }
         registration.waiting.postMessage({ type: 'SKIP_WAITING' });
       }
 
