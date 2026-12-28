@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { collection, query, orderBy, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { Upload, X, Trash, Loader2, Check, Image as ImageIcon } from 'lucide-react';
 import { db } from '../../config/firebase';
-import { uploadImageToStorage } from '../../utils/helpers';
+import { uploadImageToStorage, subcategorySort } from '../../utils/helpers';
 import { useCategories } from '../../hooks/useCategories';
 import CollapsibleSection from '../common/CollapsibleSection';
 
@@ -219,7 +219,7 @@ const AdminCatalogueManager = ({ appId, setNotification }) => {
                     >
                         <div className="space-y-2 mt-2">
                             {Object.entries(subcategories)
-                                .sort(([subA], [subB]) => subA.localeCompare(subB, undefined, { numeric: true, sensitivity: 'base' }))
+                                .sort(([subA], [subB]) => subcategorySort(SUBCATEGORIES[category])(subA, subB))
                                 .map(([subcategory, items]) => (
                                 <CollapsibleSection
                                     key={subcategory}

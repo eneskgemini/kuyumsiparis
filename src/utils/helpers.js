@@ -16,6 +16,17 @@ export const naturalSort = (a, b) => {
     return a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' });
 };
 
+// Alt kategorileri Ayarlar'da belirlenen sıraya göre dizer; listede olmayanlar
+// (ör. silinmiş kodlar) sona, kendi içinde alfabetik gelir.
+export const subcategorySort = (order = []) => (a, b) => {
+    const ia = order.indexOf(a);
+    const ib = order.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+};
+
 export const parseGram = (val) => { 
     if (!val) return 0; 
     const f = parseFloat(val.toString().replace(',', '.')); 

@@ -41,6 +41,17 @@ function registerValidSW(swUrl, config) {
   navigator.serviceWorker
     .register(swUrl)
     .then((registration) => {
+      // Önceki ziyarette indirilen yeni sürüm bekliyorsa sayfa açılırken hemen ona
+      // geç. Aksi halde bütün sekmeler kapanana kadar eski sürüm görünmeye devam eder.
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.addEventListener(
+          'controllerchange',
+          () => window.location.reload(),
+          { once: true }
+        );
+        registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+
       registration.onupdatefound = () => {
         const installingWorker = registration.installing;
         if (installingWorker == null) {

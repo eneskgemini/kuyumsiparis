@@ -5,6 +5,7 @@ import { db } from '../../config/firebase';
 import { appId } from '../../utils/constants';
 import { useCategories } from '../../hooks/useCategories';
 import ConfirmationModal from '../common/ConfirmationModal';
+import SortableChips from '../common/SortableChips';
 
 // "Anasayfa" gerçek bir ürün kategorisi değil; mağaza tarafındaki ana filtre
 // sekmesi olarak kod içinde özel anlamı var, bu yüzden silinemez/adı
@@ -28,8 +29,10 @@ const AdminCategoryManager = ({ setNotification }) => {
                 subcategories: nextSubcategories,
                 updatedAt: serverTimestamp(),
             }, { merge: true });
+            return true;
         } catch (e) {
             setNotification({ type: 'error', message: 'Kaydedilemedi: ' + e.message });
+            return false;
         }
     };
 
@@ -135,6 +138,11 @@ const AdminCategoryManager = ({ setNotification }) => {
         setNotification({ type: 'success', message: 'Alt kategori silindi' });
     };
 
+    const handleReorderSubs = async (category, nextSubList) => {
+        const saved = await saveCategories(categories, Object.assign({}, subcategories, { [category]: nextSubList }));
+        if (saved) setNotification({ type: 'success', message: 'Sıralama kaydedildi' });
+    };
+
     const openDeleteModal = (target) => setDeleteTarget(target);
     const executeDelete = async () => {
         if (!deleteTarget) return;
@@ -198,24 +206,25 @@ const AdminCategoryManager = ({ setNotification }) => {
 
                                 {isOpen && (
                                     <div className="px-3 pb-3 pt-1 border-t border-stone-100 dark:border-ink-800 animate-slide-down">
-                                        <div className="flex flex-wrap gap-2 mb-3">
+                                        <div className="mb-3">
                                             {subs.length === 0 && <span className="text-xs text-ink-400 dark:text-ink-500 italic py-1">Henüz alt kategori yok.</span>}
-                                            {subs.map(sub => {
+                                            {subs.length > 1 && <p className="text-xs text-ink-400 dark:text-ink-500 mb-2">Sırayı değiştirmek için kodu sürükle. Mağazadaki menü de bu sırayı kullanır.</p>}
+                                            <SortableChips items={subs} onReorder={(next) => handleReorderSubs(cat, next)} renderItem={(sub) => {
                                                 const isEditingSubThis = !!(editingSub && editingSub.category === cat && editingSub.original === sub);
-                                                return isEditingSubThis ? (
-                                                    <div key={sub} className="flex items-center gap-1 bg-stone-50 dark:bg-ink-800 border border-stone-200 dark:border-ink-700 rounded-lg px-2 py-1">
+                                                return isEditingSubThis ? { plain: true, node: (
+                                                    <div className="flex items-center gap-1 bg-stone-50 dark:bg-ink-800 border border-stone-200 dark:border-ink-700 rounded-lg px-2 py-1">
                                                         <input autoFocus value={editingSub.value} onChange={(e) => setEditingSub({ category: cat, original: sub, value: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') saveEditSub(); if (e.key === 'Escape') cancelEditSub(); }} className="bg-transparent text-xs font-bold w-20 outline-none text-ink-800 dark:text-ink-100" />
                                                         <button disabled={busy} onClick={saveEditSub} className="text-emerald-600 hover:text-emerald-700"><Check size={12}/></button>
                                                         <button disabled={busy} onClick={cancelEditSub} className="text-ink-400 hover:text-ink-600"><X size={12}/></button>
                                                     </div>
-                                                ) : (
-                                                    <div key={sub} className="chip">
+                                                ) } : { node: (
+                                                    <>
                                                         <span>{sub}</span>
                                                         <button onClick={() => startEditSub(cat, sub)} className="text-blue-400 hover:text-blue-600 transition-colors" title="Yeniden Adlandır"><Pencil size={11}/></button>
                                                         <button onClick={() => openDeleteModal({ type: 'subcategory', category: cat, subcategory: sub })} className="text-red-400 hover:text-red-600 transition-colors" title="Sil"><Trash size={11}/></button>
-                                                    </div>
-                                                );
-                                            })}
+                                                    </>
+                                                ) };
+                                            }} />
                                         </div>
                                         <div className="flex gap-2">
                                             <input type="text" placeholder="Yeni alt kategori kodu (ör. AS-B)" value={newSubDrafts[cat] || ''} onChange={(e) => setNewSubDrafts(prev => Object.assign({}, prev, { [cat]: e.target.value }))} onKeyDown={(e) => { if (e.key === 'Enter') handleAddSub(cat); }} className="field !py-1.5 text-xs flex-1" />

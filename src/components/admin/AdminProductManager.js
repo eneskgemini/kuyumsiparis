@@ -1,8 +1,8 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef } from 'react';
 import { Pencil, Trash, Upload, Save, Plus, RefreshCcw, Check } from 'lucide-react';
 import ConfirmationModal from '../common/ConfirmationModal';
 import CollapsibleSection from '../common/CollapsibleSection';
-import { naturalSort } from '../../utils/helpers';
+import { naturalSort, subcategorySort } from '../../utils/helpers';
 import { useCategories } from '../../hooks/useCategories';
 
 const PaginatedProductGrid = React.memo(({ items, editingId, startEditing, onDeleteClick, selectionMode, selectedIds, onToggleSelect }) => {
@@ -68,6 +68,11 @@ const AdminProductManager = ({ products, editingId, startEditing, cancelEditing,
 
     const groupedProducts = useMemo(() => {
         const grouped = {};
+        // Ayarlar'da eklenen ama henüz ürünü olmayan kodlar da listede görünsün.
+        CATEGORIES.filter(c => c !== 'Anasayfa').forEach(cat => {
+            grouped[cat] = {};
+            (SUBCATEGORIES[cat] || []).forEach(sub => { grouped[cat][sub] = []; });
+        });
         const sortedProducts = [...products].sort(naturalSort);
 
         sortedProducts.forEach(p => {
@@ -86,6 +91,16 @@ const AdminProductManager = ({ products, editingId, startEditing, cancelEditing,
         return grouped;
     }, [products, CATEGORIES, SUBCATEGORIES]);
 
+    // Boş bir koddan "ürün ekle" denince formda o kod seçilir ve forma çıkılır.
+    const formRef = useRef(null);
+    const startAddingTo = (category, subcategory) => {
+        setNewProduct(Object.assign({}, newProduct, { category, subcategory }));
+        if (formRef.current) {
+            formRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            formRef.current.querySelector('input').focus({ preventScroll: true });
+        }
+    };
+
     return (
         <div className="space-y-6 animate-slide-up">
             <ConfirmationModal
@@ -98,7 +113,7 @@ const AdminProductManager = ({ products, editingId, startEditing, cancelEditing,
 
             <div className={`card p-6 ${editingId ? 'border-blue-200 ring-2 ring-blue-100' : ''}`}>
                 {editingId && <div className="mb-4 text-sm font-bold text-blue-600 flex items-center gap-2"><Pencil size={16}/> Şu an bir ürünü düzenliyorsunuz</div>}
-                <form onSubmit={handleAddProduct} className="flex flex-col gap-4">
+                <form ref={formRef} onSubmit={handleAddProduct} className="flex flex-col gap-4">
                     <div className="flex flex-wrap gap-4 items-end">
                         <div className="flex-1 min-w-[120px]"><label className="field-label">Ürün Kodu</label><input required className="field" value={newProduct.code} onChange={e => setNewProduct(Object.assign({}, newProduct, { code: e.target.value }))} placeholder="Örn: SMG/01" /></div>
                         <div className="flex-1 min-w-[100px]"><label className="field-label">Gram</label><input required className="field" value={newProduct.gram} onChange={e => setNewProduct(Object.assign({}, newProduct, { gram: e.target.value }))} placeholder="0.00" /></div>
@@ -120,9 +135,16 @@ const AdminProductManager = ({ products, editingId, startEditing, cancelEditing,
                 {Object.entries(groupedProducts).sort(([catA], [catB]) => CATEGORIES.indexOf(catA) - CATEGORIES.indexOf(catB)).map(([category, subcategories]) => (
                     <CollapsibleSection key={category} title={category} count={Object.values(subcategories).reduce((acc, curr) => acc + curr.length, 0)} level={0}>
                         <div className="space-y-2 mt-2">
-                            {Object.entries(subcategories).sort(([subA], [subB]) => subA.localeCompare(subB, undefined, { numeric: true, sensitivity: 'base' })).map(([subcategory, items]) => (
+                            {Object.entries(subcategories).sort(([subA], [subB]) => subcategorySort(SUBCATEGORIES[category])(subA, subB)).map(([subcategory, items]) => (
                                 <CollapsibleSection key={subcategory} title={subcategory} count={items.length} level={1}>
-                                    <PaginatedProductGrid items={items} editingId={editingId} startEditing={startEditing} onDeleteClick={openDeleteModal} selectionMode={selectionMode} selectedIds={selectedIds} onToggleSelect={onToggleSelect} />
+                                    {items.length > 0 ? (
+                                        <PaginatedProductGrid items={items} editingId={editingId} startEditing={startEditing} onDeleteClick={openDeleteModal} selectionMode={selectionMode} selectedIds={selectedIds} onToggleSelect={onToggleSelect} />
+                                    ) : (
+                                        <div className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm text-ink-500 dark:text-ink-400">
+                                            <span>Bu kodda henüz ürün yok.</span>
+                                            {!editingId && <button type="button" onClick={() => startAddingTo(category, subcategory)} className="btn-secondary !py-1.5 !px-3 text-xs"><Plus size={13}/> {subcategory} koduna ürün ekle</button>}
+                                        </div>
+                                    )}
                                 </CollapsibleSection>
                             ))}
                         </div>
