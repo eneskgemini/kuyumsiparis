@@ -63,6 +63,10 @@ registerRoute(
     if (url.pathname.startsWith('/_')) {
       return false;
     }
+    // /cad: SahraCAD ayrı bir uygulama (public/cad), kendi service worker'ı var.
+    if (/^\/cad(\/|$)/.test(url.pathname)) {
+      return false;
+    }
     if (url.pathname.match(fileExtensionRegexp)) {
       return false;
     }
